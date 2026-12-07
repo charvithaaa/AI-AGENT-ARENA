@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Agent Arena</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-border: #253052;
+      --text: #e6ecff;
+      --muted: #93a3c8;
+      --agent1: #38bdf8;
+      --agent2: #f472b6;
+      --food: #facc15;
+      --accent: #6366f1;
+      --danger: #ef4444;
+      --success: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #151f3d 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    h1 {
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+
+    .status-dot.connected {
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 780px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .grid-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+      width: 100%;
+      max-width: 520px;
+      aspect-ratio: 1 / 1;
+      background: #0c1326;
+      padding: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+    }
+
+    .cell {
+      background: #17213b;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.1s ease, background-color 0.15s ease;
+      user-select: none;
+    }
+
+    .cell:hover {
+      background: #202d4f;
+      transform: scale(1.04);
+    }
+
+    .cell.food::after {
+      content: "";
+      width: 42%;
+      height: 42%;
+      border-radius: 50%;
+      background: var(--food);
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+    }
+
+    .badge {
+      padding: 3px 6px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      line-height: 1;
+      z-index: 2;
+    }
+
+    .badge.a1 {
+      background: var(--agent1);
+      color: #062133;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+    }
+
+    .badge.a2 {
+      background: var(--agent2);
+      color: #360721;
+      box-shadow: 0 0 10px rgba(244, 114, 182, 0.55);
+    }
+
+    .cell.both {
+      gap: 2px;
+    }
+
+    .hint {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    select {
+      background: #0d1428;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+
+    select:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: white;
+      transition: opacity 0.15s ease, transform 0.08s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-start {
+      grid-column: 1 / -1;
+      background: var(--accent);
+    }
+
+    .btn-stop {
+      background: #b91c1c;
+    }
+
+    .btn-reset {
+      background: #334155;
+    }
+
+    .stats-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0d1428;
+      border: 1px solid var(--panel-border);
+      font-size: 0.9rem;
+    }
+
+    .stat-value {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .banner {
+      padding: 12px;
+      border-radius: 10px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid var(--accent);
+      display: none;
+    }
+
+    .banner.visible {
+      display: block;
+    }
+
+    .legend {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>AI Agent Arena</h1>
+        <p class="subtitle">Compare pathfinding algorithms competing for food on a 10&times;10 grid</p>
+      </div>
+      <div class="status-pill">
+        <span id="conn-dot" class="status-dot"></span>
+        <span id="conn-text">Connecting...</span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="card grid-wrapper">
+        <div id="grid" class="grid" aria-label="Simulation Grid"></div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background: var(--agent1);"></span> Agent 1 (A1)</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--agent2);"></span> Agent 2 (A2)</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--food); border-radius: 50%;"></span> Food</span>
+        </div>
+        <p class="hint">Tip: Click any grid cell during a running match to spawn extra food.</p>
+      </div>
+
+      <div class="sidebar">
+        <div class="card">
+          <div class="field">
+            <label for="algo1"><span class="swatch" style="background: var(--agent1);"></span> Agent 1 Algorithm</label>
+            <select id="algo1">
+              <option value="BFS">BFS (Breadth-First Search)</option>
+              <option value="DFS">DFS (Depth-First Search)</option>
+              <option value="A*" selected>A* Search</option>
+              <option value="Greedy">Greedy Best-First</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="algo2"><span class="swatch" style="background: var(--agent2);"></span> Agent 2 Algorithm</label>
+            <select id="algo2">
+              <option value="BFS" selected>BFS (Breadth-First Search)</option>
+              <option value="DFS">DFS (Depth-First Search)</option>
+              <option value="A*">A* Search</option>
+              <option value="Greedy">Greedy Best-First</option>
+            </select>
+          </div>
+
+          <div class="btn-row">
+            <button id="start-btn" class="btn-start">Start Match</button>
+            <button id="stop-btn" class="btn-stop">Stop</button>
+            <button id="reset-btn" class="btn-reset">Reset</button>
+          </div>
+        </div>
+
+        <div class="card stats-grid">
+          <div class="stat-row">
+            <span>Turn</span>
+            <span id="turn-val" class="stat-value">0 / 200</span>
+          </div>
+          <div class="stat-row">
+            <span style="color: var(--agent1); font-weight: 600;">Agent 1 Food</span>
+            <span id="a1-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-row">
+            <span style="color: var(--agent2); font-weight: 600;">Agent 2 Food</span>
+            <span id="a2-score" class="stat-value">0</span>
+          </div>
+          <div id="winner-banner" class="banner"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GRID_SIZE = 10;
+    const gridEl = document.getElementById("grid");
+    const connDot = document.getElementById("conn-dot");
+    const connText = document.getElementById("conn-text");
+    const turnVal = document.getElementById("turn-val");
+    const a1Score = document.getElementById("a1-score");
+    const a2Score = document.getElementById("a2-score");
+    const winnerBanner = document.getElementById("winner-banner");
+    const algo1El = document.getElementById("algo1");
+    const algo2El = document.getElementById("algo2");
+    const startBtn = document.getElementById("start-btn");
+    const stopBtn = document.getElementById("stop-btn");
+    const resetBtn = document.getElementById("reset-btn");
+
+    let gameActive = false;
+
+    function buildGrid() {
+      gridEl.innerHTML = "";
+      for (let x = 0; x < GRID_SIZE; x++) {
+        for (let y = 0; y < GRID_SIZE; y++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.x = x;
+          cell.dataset.y = y;
+          cell.title = `(${x}, ${y}) - Click to add food`;
+          cell.addEventListener("click", () => {
+            if (gameActive && socket) {
+              socket.emit("add_food", { x, y });
+            }
+          });
+          gridEl.appendChild(cell);
+        }
+      }
+    }
+
+    function renderState(state) {
+      const cells = gridEl.children;
+      for (let i = 0; i < cells.length; i++) {
+        cells[i].className = "cell";
+        cells[i].innerHTML = "";
+      }
+
+      if (state.foods) {
+        for (const [fx, fy] of state.foods) {
+          const idx = fx * GRID_SIZE + fy;
+          if (cells[idx]) {
+            cells[idx].classList.add("food");
+          }
+        }
+      }
+
+      if (state.agents && state.agents.length >= 2) {
+        const [a1, a2] = state.agents;
+        a1Score.textContent = a1.food;
+        a2Score.textContent = a2.food;
+
+        const idx1 = a1.pos[0] * GRID_SIZE + a1.pos[1];
+        const idx2 = a2.pos[0] * GRID_SIZE + a2.pos[1];
+
+        if (idx1 === idx2 && cells[idx1]) {
+          cells[idx1].classList.add("both");
+          cells[idx1].innerHTML = '<span class="badge a1">A1</span><span class="badge a2">A2</span>';
+        } else {
+          if (cells[idx1]) {
+            cells[idx1].innerHTML = '<span class="badge a1">A1</span>';
+          }
+          if (cells[idx2]) {
+            cells[idx2].innerHTML = '<span class="badge a2">A2</span>';
+          }
+        }
+      }
+
+      turnVal.textContent = `${state.turn ?? 0} / 200`;
+    }
+
+    buildGrid();
+
+    if (typeof io === "undefined") {
+      connText.textContent = "Socket.IO script failed to load";
+    }
+
+    const socket = typeof io !== "undefined" ? io() : null;
+
+    if (socket) {
+      socket.on("connect", () => {
+        connDot.classList.add("connected");
+        connText.textContent = "Connected";
+      });
+
+      socket.on("disconnect", () => {
+        connDot.classList.remove("connected");
+        connText.textContent = "Disconnected";
+        gameActive = false;
+      });
+
+      socket.on("game_update", (state) => {
+        renderState(state);
+      });
+
+      socket.on("game_over", (data) => {
+        gameActive = false;
+        let msg = "Match Complete!";
+        if (data.winner === "tie") {
+          msg = "Match Complete: It's a tie!";
+        } else if (data.winner === "agent1") {
+          msg = "Match Complete: Agent 1 wins!";
+        } else if (data.winner === "agent2") {
+          msg = "Match Complete: Agent 2 wins!";
+        }
+        winnerBanner.textContent = msg;
+        winnerBanner.classList.add("visible");
+      });
+    }
+
+    startBtn.addEventListener("click", () => {
+      if (!socket) return;
+      winnerBanner.classList.remove("visible");
+      winnerBanner.textContent = "";
+      gameActive = true;
+      socket.emit("start_game", {
+        algo1: algo1El.value,
+        algo2: algo2El.value
+      });
+    });
+
+    stopBtn.addEventListener("click", () => {
+      if (!socket) return;
+      gameActive = false;
+      socket.emit("stop_game");
+    });
+
+    resetBtn.addEventListener("click", () => {
+      if (!socket) return;
+      gameActive = false;
+      socket.emit("reset");
+      buildGrid();
+      turnVal.textContent = "0 / 200";
+      a1Score.textContent = "0";
+      a2Score.textContent = "0";
+      winnerBanner.classList.remove("visible");
+      winnerBanner.textContent = "";
+    });
+  </script>
+</body>
+</html>
